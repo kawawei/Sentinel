@@ -1,0 +1,18 @@
+# ==============================================================================
+# @file requirements.txt
+# @description Sentinel AI Worker 依賴清單 / Python Dependencies Manifest
+# @description_en Specifies Python package dependencies for YOLO inference, SHM, and flicker detection
+# @description_zh 指定 Sentinel AI 推論服務所需之 Python 依賴套件 (YOLO、共享記憶體、頻率分析等)
+# ==============================================================================
+
+numpy>=1.26.0
+opencv-python-headless>=4.10.0.84
+posix_ipc>=1.1.1
+websockets>=12.0
+requests>=2.31.0
+pydantic>=2.8.0
+scipy>=1.13.0
+structlog>=24.4.0
+psutil>=6.0.0
+watchdog>=4.0.2
+pytest>=8.0.0

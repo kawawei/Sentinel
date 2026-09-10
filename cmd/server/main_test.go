@@ -19,7 +19,7 @@ import (
 // ========================================
 
 func TestHealthzEndpoint(t *testing.T) {
-	router := setupRouter()
+	router := setupRouter(nil)
 
 	req, _ := http.NewRequest(http.MethodGet, "/healthz", nil)
 	w := httptest.NewRecorder()
@@ -48,7 +48,7 @@ func TestHealthzEndpoint(t *testing.T) {
 // ========================================
 
 func TestVersionEndpoint(t *testing.T) {
-	router := setupRouter()
+	router := setupRouter(nil)
 
 	req, _ := http.NewRequest(http.MethodGet, "/api/v1/version", nil)
 	w := httptest.NewRecorder()

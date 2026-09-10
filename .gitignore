@@ -72,6 +72,9 @@ target/
 .coverage
 htmlcov/
 *.log
+*.tsbuildinfo
+sentinel-web/vite.config.js
+sentinel-web/vite.config.d.ts
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

@@ -18,10 +18,10 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	_ "github.com/gorilla/websocket"
 	_ "github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
+	"github.com/sentinel/sentinel-core/internal/delivery/ws"
 )
 
 // ========================================
@@ -60,9 +60,19 @@ func main() {
 		Msg("Initializing Sentinel Core Server...")
 
 	// ========================================
+	// WebSocket 遙測中心初始化 / WebSocket Hub Setup
+	// ========================================
+	hubCtx, hubCancel := context.WithCancel(context.Background())
+	defer hubCancel()
+
+	wsHub := ws.NewHub()
+	go wsHub.Run(hubCtx)
+	go wsHub.Start20HzTelemetryTicker(hubCtx, 101)
+
+	// ========================================
 	// Gin 引擎配置與路由初始化 / Gin Engine & Router Setup
 	// ========================================
-	router := setupRouter()
+	router := setupRouter(wsHub)
 
 	// ========================================
 	// HTTP 伺服器啟動與平滑關機 / Server Startup & Graceful Shutdown
@@ -96,7 +106,10 @@ func main() {
 	sig := <-quit
 	log.Info().Str("signal", sig.String()).Msg("Shutdown signal received, shutting down gracefully...")
 
-	// 5 秒超時強制關閉
+	// 停止 WebSocket 廣播 Hub
+	hubCancel()
+
+	// 5 秒超時強制關閉 HTTP 伺服器
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -143,7 +156,7 @@ func zerologMiddleware() gin.HandlerFunc {
 }
 
 // setupRouter 構建並配置 Gin 路由引擎
-func setupRouter() *gin.Engine {
+func setupRouter(wsHub *ws.Hub) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
 
@@ -157,6 +170,13 @@ func setupRouter() *gin.Engine {
 			"timestamp": time.Now().UTC().Format(time.RFC3339),
 		})
 	})
+
+	// WebSocket 20Hz 遙測即時推播端點
+	if wsHub != nil {
+		router.GET("/ws/telemetry", func(c *gin.Context) {
+			ws.ServeWs(wsHub, c)
+		})
+	}
 
 	// 系統版本資訊端點
 	v1Group := router.Group("/api/v1")

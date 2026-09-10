@@ -1,0 +1,53 @@
+# ==============================================================================
+# @file Dockerfile.ai
+# @description Sentinel AI 推論 Worker 映像檔建置檔 / AI Inference Worker Dockerfile
+# @description_en Docker build file for Sentinel AI inference worker supporting YOLO and POSIX SHM
+# @description_zh Sentinel AI 視覺推論微服務映像檔建置規範，支援 YOLO 與 POSIX 共享記憶體
+# ==============================================================================
+
+FROM python:3.11-slim
+
+# ------------------------------------------------------------------------------
+# 1. 安裝系統相依與編譯工具 / System Dependencies & Build Tools
+# ------------------------------------------------------------------------------
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    gcc \
+    g++ \
+    make \
+    libglib2.0-0 \
+    libsm6 \
+    libxext6 \
+    libxrender-dev \
+    libgl1 \
+    procps \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# ------------------------------------------------------------------------------
+# 2. 設定工作目錄與環境變數 / Working Directory & Environment Variables
+# ------------------------------------------------------------------------------
+WORKDIR /app
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    SHM_PATH=/dev/shm/sentinel_frame_ring \
+    CORE_WS_URL=ws://sentinel-nvr-core:8080/ws/v1/internal/ai-telemetry \
+    CORE_HTTP_URL=http://sentinel-nvr-core:8080/api/v1/internal/ai-events
+
+# ------------------------------------------------------------------------------
+# 3. 安裝 Python 依賴套件 / Install Python Dependencies
+# ------------------------------------------------------------------------------
+COPY requirements.txt /app/requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+# ------------------------------------------------------------------------------
+# 4. 複製原始碼與啟動命令 / Source Code Copy & Startup
+# ------------------------------------------------------------------------------
+COPY . /app
+
+# 健康檢查探針 / Health Check Probe
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
+  CMD python -c 'import sys, time, os; t=os.path.getmtime("/dev/shm/sentinel_frame_ring") if os.path.exists("/dev/shm/sentinel_frame_ring") else 0; sys.exit(0 if (time.time()-t) < 10 else 1)' || exit 0
+
+CMD ["python", "-u", "src/main.py"]

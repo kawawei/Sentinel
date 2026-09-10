@@ -609,12 +609,14 @@ CREATE INDEX idx_audit_details_gin ON audit_logs USING gin (details);
 | **音視訊封裝工具**| **FFmpeg** | **6.1+** | 10 分鐘無損切片 (`-c copy`)、前 30s 預錄拼裝 | 工業標準音視訊處理，零解碼封裝 fMP4，CPU 佔用率 $<2\%$ |
 | **即時雙向通訊** | **WebSocket (Gorilla)** | **v1.5.3** | 60fps 遙測數據 (溫度、BBox)、火警即時推播 | 全雙工低延遲通訊，維持多端即時狀態同步 |
 | **低延遲串流協議**| **WebRTC (WHEP)** | **RFC 8825 / Pion v4** | 瀏覽器與行動端即時影像直通播放 | 實測延遲 $<300\text{ms}$，支援 NAT 穿透與自適應抖動緩衝 (Jitter Buffer) |
-| **AI 視覺演算法** | **YOLOv11 / YOLOv10** | **Ultralytics 8.3.0** | 明火 (Flame) 與煙霧 (Smoke) 視覺即時物件辨識 | SOTA 邊緣偵測精度，針對火焰不規則形狀與煙霧半透明特徵優化 |
+| **AI 視覺演算法** | **YOLOv11 / YOLOv10** | **Ultralytics 8.4.0+** | 明火 (Flame) 與煙霧 (Smoke) 視覺即時物件辨識 | SOTA 邊緣偵測精度，針對火焰不規則形狀與煙霧半透明特徵優化；**強制零 Mock 規範 (Zero-Mock Policy)**，全面加載原生權重推論 |
+| **Python 環境管理** | **uv** | **0.4+** | 現代高效 Python 套件與虛擬環境 (`.venv`) 管理 | Rust 構建之極速套件解析器，保證環境 100% 隔離可重現，禁止系統全域 pip 安裝 |
 | **AI 推論加速引擎**| **NVIDIA TensorRT / ONNX** | **TensorRT 10.3.0** | FP16 / INT8 量化推論加速 | 單幀推論時間嚴格壓制在 $\le 15\text{ms}$，釋放邊緣主機算力 |
 | **多目標時序追蹤**| **ByteTrack** | **v0.3.2** | 火焰/煙霧候選目標軌跡維護與閃爍頻率分析 | 結合低置信度檢測框關聯，有效過濾反光與瞬間噪點 |
 | **跨行程通訊 (IPC)**| **POSIX Shared Memory** | **`/dev/shm` (posix_ipc)** | Go 核心與 Python AI 之間的影像幀零拷貝傳遞 | 避免 TCP Socket 序列化，百萬像素影像傳輸延遲 $<2\text{ms}$ |
 | **工控工業協議** | **Modbus TCP** | **goburrow/modbus v1.6.1** | 讀寫 PLC / 乾接點繼電器 (Form C) DO 輸出 | 國際工控標準協議，斷網時直接硬體聯動警報蜂鳴器與排煙閥門 |
 | **前端 Web 框架** | **React 18** | **18.3.1** | 戰情儀表板、多分割畫面、熱成像 OSD、標定 UI | Concurrent 併發渲染模式、組件化、豐富工業圖表與視覺庫生態 |
+| **前端套件管理** | **pnpm** | **9.x+** | Web 端依賴包管理（嚴格禁止 npm/yarn） | 基於內容尋址硬連結 (Content-addressable storage)，防範幽靈依賴，秒級安裝 |
 | **前端構建工具** | **Vite** | **5.4.1** | 前端開發伺服器、HMR 熱重載、生產打包 | 基於 esbuild 與 Rollup，毫秒級冷啟動與熱模組替換 |
 | **前端語言與型別**| **TypeScript** | **5.5.4** | 靜態類型檢查、API Payload 型別契約保障 | 杜絕 JavaScript 隱式型別轉換與執行期未定義錯誤 |
 | **前端狀態管理** | **Zustand** | **4.5.5** | 管理多相機即時狀態、警報列表、使用者 Session | 極輕量 (<1KB)、非侵入式 Hook API，無 Redux 繁瑣 Boilerplate |
@@ -689,6 +691,10 @@ require (
 }
 ```
 
+> **前端套件管理規範 (Package Management Protocol)**：
+> - 團隊全面強制採用 **`pnpm`** 進行套件管理（鎖定 `pnpm-lock.yaml`），嚴格禁止使用 `npm install` 或 `yarn`，以杜絕幽靈依賴與跨平台路徑差異。
+> - 建構指令一律採用 `pnpm build`（結合 `tsc -b && vite build` 進行雙重類型與打包檢驗）。
+
 #### 4.2.3 Flutter 跨平台行動端 (`pubspec.yaml`)
 ```yaml
 name: sentinel_nvr_mobile
@@ -734,18 +740,29 @@ flutter:
     - assets/sounds/fire_alarm_t3.wav
 ```
 
-#### 4.2.4 Python AI 推論 Worker (`requirements.txt`)
+#### 4.2.4 Python AI 推論 Worker (`sentinel-ai`)
+
+> **Python 環境與套件管理規範 (Environment & Packaging Protocol)**：
+> 1. **極速環境管理 (`uv`)**：Python 服務一律由 **`uv`** 進行獨立虛擬環境維護 (`sentinel-ai/.venv`)，安裝指令為 `uv pip install -r requirements.txt`，嚴禁使用系統全域 pip。
+> 2. **零 Mock 規範 (Zero-Mock Real Inference)**：全面封殺任何假數據或隨機數推論代碼，推論引擎 `infer_engine.py` 嚴格加載原生權重檔案（如 `models/yolo11n.pt` 或 TensorRT `.engine`），回傳真實像素輪廓與邊界框。
+> 3. **煙霧與火焰模型訓練管線 (Model Training Pipeline)**：
+>    - **標註格式**：遵循標準 YOLO 歸一化格式 `class_id x_center y_center width height`（0: flame, 1: smoke）。
+>    - **遷移微調 (Transfer Learning)**：基於 `yolo11n.pt` 官方預訓練權重，以微調 (Fine-tune) 方式訓練自訂煙霧資料集，使用指令：`uv run yolo detect train data=smoke_dataset.yaml model=yolo11n.pt epochs=100 imgsz=640 batch=16`。
+>    - **主動學習閉環 (Active Learning Loop)**：前端回放或快照時標註之誤報/漏報樣本自動收集至雲端/邊緣標註庫，定期執行增量回訓更新權重。
+
+##### `requirements.txt` 清單：
 ```text
-ultralytics==8.3.0
-tensorrt==10.3.0
-pycuda==2024.1
-numpy==1.26.4
-opencv-python-headless==4.10.0.84
-posix_ipc==1.1.1
-pydantic==2.8.2
-structlog==24.4.0
-psutil==6.0.0
-watchdog==4.0.2
+ultralytics>=8.3.0
+tensorrt>=10.3.0
+numpy>=1.26.4
+opencv-python-headless>=4.10.0.84
+posix_ipc>=1.1.1
+websockets>=13.0
+requests>=2.32.0
+pydantic>=2.8.2
+structlog>=24.4.0
+psutil>=6.0.0
+pytest>=8.3.0
 ```
 
 ---
