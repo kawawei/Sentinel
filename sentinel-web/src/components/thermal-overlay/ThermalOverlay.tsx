@@ -155,6 +155,35 @@ export const ThermalOverlay: React.FC<ThermalOverlayProps> = ({
         roiRegions: rois,
       } = propsRef.current;
 
+      // ========================================
+      // 視訊渲染視口黑邊 (Letterbox/Pillarbox) 補償計算
+      // 依據 <video> 元素實際畫面比例 (16:9) 扣除上下或左右黑邊
+      // ========================================
+      let renderWidth = width;
+      let renderHeight = height;
+      let offsetX = 0;
+      let offsetY = 0;
+
+      const video = containerRef.current?.closest('.relative')?.querySelector('video');
+      if (video && video.videoWidth > 0 && video.videoHeight > 0) {
+        const videoRatio = video.videoWidth / video.videoHeight;
+        const containerRatio = width / height;
+
+        if (containerRatio > videoRatio) {
+          // 容器較寬：視訊高度填滿，左右留黑邊 (Pillarbox)
+          renderHeight = height;
+          renderWidth = height * videoRatio;
+          offsetX = (width - renderWidth) / 2;
+          offsetY = 0;
+        } else {
+          // 容器較窄/較高 (例如雙光並排)：視訊寬度填滿，上下留黑邊 (Letterbox)
+          renderWidth = width;
+          renderHeight = width / videoRatio;
+          offsetX = 0;
+          offsetY = (height - renderHeight) / 2;
+        }
+      }
+
       // ----------------------------------------
       // 1. 繪製測溫 ROI 規則框 (點、線、多邊形)
       // ----------------------------------------
@@ -169,23 +198,23 @@ export const ThermalOverlay: React.FC<ThermalOverlayProps> = ({
 
           if (roi.type === 'point') {
             const p = roi.points[0];
-            const px = p.x * width;
-            const py = p.y * height;
+            const px = offsetX + p.x * renderWidth;
+            const py = offsetY + p.y * renderHeight;
             ctx.beginPath();
             ctx.arc(px, py, 5, 0, Math.PI * 2);
             ctx.stroke();
           } else if (roi.type === 'line' && roi.points.length >= 2) {
             ctx.beginPath();
-            ctx.moveTo(roi.points[0].x * width, roi.points[0].y * height);
+            ctx.moveTo(offsetX + roi.points[0].x * renderWidth, offsetY + roi.points[0].y * renderHeight);
             for (let i = 1; i < roi.points.length; i++) {
-              ctx.lineTo(roi.points[i].x * width, roi.points[i].y * height);
+              ctx.lineTo(offsetX + roi.points[i].x * renderWidth, offsetY + roi.points[i].y * renderHeight);
             }
             ctx.stroke();
           } else if (roi.type === 'polygon' && roi.points.length >= 3) {
             ctx.beginPath();
-            ctx.moveTo(roi.points[0].x * width, roi.points[0].y * height);
+            ctx.moveTo(offsetX + roi.points[0].x * renderWidth, offsetY + roi.points[0].y * renderHeight);
             for (let i = 1; i < roi.points.length; i++) {
-              ctx.lineTo(roi.points[i].x * width, roi.points[i].y * height);
+              ctx.lineTo(offsetX + roi.points[i].x * renderWidth, offsetY + roi.points[i].y * renderHeight);
             }
             ctx.closePath();
             ctx.fillStyle = roi.alarmActive ? 'rgba(220, 38, 38, 0.12)' : 'rgba(13, 148, 136, 0.08)';
@@ -194,8 +223,8 @@ export const ThermalOverlay: React.FC<ThermalOverlayProps> = ({
           }
 
           // 繪製 ROI 名稱標籤
-          const labelX = roi.points[0].x * width;
-          const labelY = Math.max(roi.points[0].y * height - 8, 16);
+          const labelX = offsetX + roi.points[0].x * renderWidth;
+          const labelY = Math.max(offsetY + roi.points[0].y * renderHeight - 8, offsetY + 16);
           ctx.setLineDash([]);
           ctx.font = `11px ${CANVAS_FONT_FAMILY}`;
           ctx.fillStyle = roi.alarmActive ? COLOR_ALARM_RED : COLOR_TEMP_CYAN;
@@ -215,10 +244,10 @@ export const ThermalOverlay: React.FC<ThermalOverlayProps> = ({
           const labelPrefix = isFire ? STRINGS.LABEL_FLAME : STRINGS.LABEL_SMOKE;
           const percentText = `${labelPrefix} ${(det.confidence * 100).toFixed(0)}%`;
 
-          const bx = det.bbox.x * width;
-          const by = det.bbox.y * height;
-          const bw = det.bbox.w * width;
-          const bh = det.bbox.h * height;
+          const bx = offsetX + det.bbox.x * renderWidth;
+          const by = offsetY + det.bbox.y * renderHeight;
+          const bw = det.bbox.w * renderWidth;
+          const bh = det.bbox.h * renderHeight;
 
           ctx.save();
 
@@ -242,7 +271,7 @@ export const ThermalOverlay: React.FC<ThermalOverlayProps> = ({
           const tagHeight = 20;
           const tagWidth = textWidth + 14;
           const tagX = bx;
-          const tagY = Math.max(by - tagHeight, 0);
+          const tagY = Math.max(by - tagHeight, offsetY);
 
           // 標籤背景底色
           ctx.fillStyle = color;
@@ -260,8 +289,8 @@ export const ThermalOverlay: React.FC<ThermalOverlayProps> = ({
       // 3. 繪製熱成像最高溫十字追蹤游標與即時溫度標籤
       // ----------------------------------------
       if (visibleMaxTemp && maxTempPoint) {
-        const cx = maxTempPoint.x * width;
-        const cy = maxTempPoint.y * height;
+        const cx = offsetX + maxTempPoint.x * renderWidth;
+        const cy = offsetY + maxTempPoint.y * renderHeight;
         const temp = maxTempPoint.temp;
 
         // 判斷溫度色階
@@ -298,20 +327,16 @@ export const ThermalOverlay: React.FC<ThermalOverlayProps> = ({
         ctx.lineTo(cx, cy + sz);
         ctx.stroke();
 
-        // 中心瞄準微點
-        ctx.beginPath();
-        ctx.arc(cx, cy, 1.5, 0, Math.PI * 2);
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fill();
-
-        // 懸浮即時溫度膠囊標籤：「🔥 92.5°C」
-        const tempText = `${STRINGS.LABEL_MAX_TEMP_PREFIX} ${temp.toFixed(1)}°C`;
-        ctx.font = `bold 13px ${CANVAS_FONT_FAMILY}`;
+        // ----------------------------------------
+        // 繪製半透明即時溫度懸浮標籤 (Pill Tag)
+        // ----------------------------------------
+        const tempText = `🔥 ${temp.toFixed(1)}°C`;
+        ctx.font = `bold 12px ${CANVAS_FONT_FAMILY}`;
         const tempMetrics = ctx.measureText(tempText);
         const pillWidth = tempMetrics.width + 16;
         const pillHeight = 22;
-        const pillX = Math.min(cx + sz + 4, width - pillWidth - 4);
-        const pillY = Math.max(cy - pillHeight / 2, 4);
+        const pillX = Math.min(cx + sz + 4, offsetX + renderWidth - pillWidth - 4);
+        const pillY = Math.max(cy - pillHeight / 2, offsetY + 4);
 
         // 膠囊標籤背景 (深黑半透明 + 邊框)
         ctx.fillStyle = 'rgba(11, 15, 23, 0.88)';

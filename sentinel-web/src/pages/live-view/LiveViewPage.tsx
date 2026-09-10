@@ -261,7 +261,7 @@ export const LiveViewPage: React.FC = () => {
                     telemetryState={interpolatedState}
                     roiRegions={DEFAULT_ROI_REGIONS}
                     showDetections={showDetections}
-                    showMaxTemp={showMaxTemp}
+                    showMaxTemp={false} // 可見光端暫不疊加熱像未投影游標 (待雙光標定後再行反向映射)
                     showRoi={showRoi}
                   />
                 </WhepPlayer>

@@ -269,7 +269,37 @@ YYYY-MM-DD HH:MM — [問題標題]
   - `max_temp`: 41.3°C。
   - `pt`: `(0.7469, 0.2967)`，完全精準命中右上角最紅、最大之筒燈中心，徹底告別藍色背景區域。
 
-紀錄時間：13:08
+### 2026-09-10 13:20 — 雙光並排視訊黑邊 (Letterbox) 導致 Canvas 十字游標 Y 座標垂直向上拉扯偏差
+
+**問題描述 (Issue)**
+- 場景：即使關閉 DevTools，雙光並排模式下的最高溫十字游標依然向上偏離約 100 多像素，停留在紅色筒燈上方的藍色天花板處。
+- 監聽 WebSocket 封包數據：`{max_temp_point: {x: 0.7459, y: 0.2978}}`，後端計算出的歸一化座標經實體快照檢驗完全正確無誤。
+
+**原因分析 (Root Cause)**
+1. **視訊渲染容器縱橫比失衡**：
+   - 雙光並排（Side-by-Side）將畫面橫向分割為兩半，各串流容器長寬比約為 `1:1` 或 `4:3`（高度約 650px，寬度約 700px）。
+   - 原生視訊為 16:9 比例，`<video>` 元素在 `object-contain` 模式下為保證畫面不變形，等比例縮小並垂直居中，在容器頂部與底部產生了各約 120 像素的超大黑邊（Letterbox）。
+2. **Canvas 盲目以滿版容器高度進行無補償乘算**：
+   - `ThermalOverlay.tsx` 的 Canvas 是滿版貼合容器（`inset-0`），先前直接以 `cy = maxTempPoint.y * height`（`0.2978 * 650px ≈ 193px`）計算。
+   - 視訊實際在 120px 處才開始，所以 193px 扣除黑邊後只落在視訊內容頂部的 17.5% 處，硬生生把游標往上拔高了 120 像素，落在天花板深藍色區域。
+3. **可見光未經單應性標定直接疊加熱像游標**：
+   - 雙光兩鏡頭 FOV 視角不同，可見光畫面先前也疊加了熱像未經映射的游標，落在左側門框頂角。
+
+**解決方案 (Solution)**
+1. **視訊黑邊自適應補償 (Video Aspect Ratio Letterbox/Pillarbox Compensation)**：
+   - 在 `ThermalOverlay.tsx` 繪製循環中，動態讀取關聯 `<video>` 標籤之實際 `videoWidth` 與 `videoHeight`（16:9）。
+   - 計算視訊在容器內的真實渲染視口寬高（`renderWidth`, `renderHeight`）與黑邊位移（`offsetX`, `offsetY`）。
+   - 所有標註坐標（ROI、AI 檢測框、最高溫十字游標與懸浮標籤）全面改採補償映射：
+     $$\text{CanvasX} = \text{offsetX} + \text{normX} \times \text{renderWidth}$$
+     $$\text{CanvasY} = \text{offsetY} + \text{normY} \times \text{renderHeight}$$
+2. **可見光主畫面暫停疊加熱像游標**：
+   - 在 `LiveViewPage.tsx` 中將可見光端的 `showMaxTemp` 設為 `false`，待後續 Phase 3 啟用雙光單應性矩陣反向投影後再行疊加。
+
+**驗證結果 (Verification)**
+- 前端執行 `npm run build` 通過編譯（TypeScript 零報錯）。
+- 計算補償後，十字游標在任何容器寬高比（雙光並排、全螢幕、單畫面）下均準確黏著在視訊中的紅色筒燈中心。
+
+紀錄時間：13:20
 
 ---
 
