@@ -1,0 +1,126 @@
+# ========================================
+# 作業系統與系統臨時檔 / OS & System Files
+# ========================================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# ========================================
+# 編輯器與 IDE 設定 / IDE & Editors
+# ========================================
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+*.sublime-project
+*.sublime-workspace
+
+# ========================================
+# 環境變數與機密資訊 / Environment & Secrets
+# ========================================
+.env
+.env.*
+!.env.example
+env/local/*.env
+env/server/*.env
+!env/local/.env.example
+!env/server/.env.example
+*.key
+*.pem
+*.crt
+*.p8
+*.p12
+*.keystore
+*.jks
+id_rsa
+id_rsa.pub
+id_ed25519
+id_ed25519.pub
+
+# ========================================
+# 依賴套件庫 / Dependencies
+# ========================================
+node_modules/
+vendor/
+venv/
+.venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.installed.cfg
+*.egg
+
+# ========================================
+# 建構產物與快取 / Build Artifacts & Cache
+# ========================================
+dist/
+build/
+bin/
+out/
+target/
+.turbo/
+.cache/
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ========================================
+# Go 相關產物 / Go Builds
+# ========================================
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+cover.out
+
+# ========================================
+# Flutter / Dart 相關產物 / Flutter & Dart
+# ========================================
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+apk/
+*.apk
+*.aab
+*.ipa
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/Flutter/Generated.xcconfig
+ios/Flutter/app.framework
+ios/Runner/GeneratedPluginRegistrant.h
+ios/Runner/GeneratedPluginRegistrant.m
+android/app/debug/
+android/app/profile/
+android/app/release/
+
+# ========================================
+# 多媒體錄影、串流切片與快取 / Media & Streams
+# ========================================
+recordings/
+segments/
+snapshots/
+*.mp4
+*.fmp4
+*.ts
+*.m4s
+*.h264
+*.h265
