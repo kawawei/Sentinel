@@ -1,0 +1,31 @@
+# ==============================================================================
+# @file Dockerfile.web
+# @description Sentinel 前端戰情控制台映像檔建置檔 / War Room Web Frontend Dockerfile
+# @description_en Builds React 18 + Vite war room dashboard container managed with pnpm
+# @description_zh Sentinel 前端即時雙光戰情室容器建置規範，採用 pnpm 套件管理與 Vite 熱重載
+# ==============================================================================
+
+FROM node:20-alpine
+
+WORKDIR /app
+
+# 啟用 pnpm
+RUN corepack enable && corepack prepare pnpm@latest --activate
+
+# 複製依賴宣告並快取安裝
+COPY sentinel-web/package.json sentinel-web/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+
+# 複製前端程式碼
+COPY sentinel-web/ ./
+
+ENV HOST=0.0.0.0 \
+    PORT=3000
+
+EXPOSE 3000
+
+# 存活探針
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
+  CMD wget -q --spider http://localhost:3000/ || exit 1
+
+CMD ["pnpm", "dev", "--host", "0.0.0.0", "--port", "3000"]

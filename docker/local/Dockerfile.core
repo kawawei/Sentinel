@@ -1,0 +1,46 @@
+# ==============================================================================
+# @file Dockerfile.core
+# @description Sentinel 核心後端引擎映像檔建置檔 / Core Backend Engine Dockerfile
+# @description_en Builds Go 1.22 core backend service for local development and container runtime
+# @description_zh Sentinel Go 1.22 核心後端微服務映像檔建置規範，支援 RESTful、WebSocket 與時空融合
+# ==============================================================================
+
+FROM golang:1.22-alpine AS builder
+
+WORKDIR /app
+
+# 安裝編譯依賴
+RUN apk add --no-cache git gcc musl-dev
+
+# 下載 Go 依賴
+COPY go.mod go.sum ./
+RUN go mod download
+
+# 複製原始碼並編譯
+COPY . .
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /app/bin/sentinel-core ./cmd/server/main.go
+
+# 執行階段輕量映像檔
+FROM alpine:3.19
+
+WORKDIR /app
+
+RUN apk add --no-cache ca-certificates tzdata curl wget
+
+# 複製二進位產物
+COPY --from=builder /app/bin/sentinel-core /app/sentinel-core
+
+# 建立暫存與錄影目錄
+RUN mkdir -p /var/recordings /tmp
+
+ENV PORT=8080 \
+    GIN_MODE=release \
+    TZ=Asia/Taipei
+
+EXPOSE 8080
+
+# 存活探針
+HEALTHCHECK --interval=10s --timeout=3s --start-period=3s --retries=3 \
+  CMD wget -q --spider http://localhost:8080/healthz || exit 1
+
+CMD ["/app/sentinel-core"]

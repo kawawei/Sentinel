@@ -1,32 +1,23 @@
 # ==============================================================================
 # @file compose.yaml
-# @description Sentinel 本地開發環境 Docker Compose 編排檔 / Local Docker Compose Orchestration
-# @description_en Orchestrates PostgreSQL 16 database and go2rtc media gateway services for local development
-# @description_zh 編排本地開發所需之 PostgreSQL 16 關聯資料庫與 go2rtc 多媒體串流網關微服務
+# @description Sentinel 本地完整微服務架構 Docker Compose 編排檔 / Full Local Microservices Compose
+# @description_en Orchestrates all 5 microservices: PostgreSQL, go2rtc, sentinel-core, sentinel-ai, sentinel-web
+# @description_zh 編排 Sentinel 完整 5 大微服務：資料庫、串流網關、Go 核心、Python AI、React 戰情前端
 # ==============================================================================
 
-# ==============================================================================
-# 1. 網路配置 (專用 Bridge 隔離網路) / Dedicated Bridge Network
-# ==============================================================================
 networks:
   sentinel-network:
     name: sentinel-network
     driver: bridge
 
-# ==============================================================================
-# 2. 持久化儲存磁碟卷 / Persistent Data Volumes
-# ==============================================================================
 volumes:
   sentinel-postgres-data:
     name: sentinel-postgres-data
     driver: local
 
-# ==============================================================================
-# 3. 核心微服務定義 / Core Microservices
-# ==============================================================================
 services:
   # ----------------------------------------------------------------------------
-  # 關聯資料庫服務 (PostgreSQL 16) / Relational Database Service
+  # 1. 關聯資料庫服務 (PostgreSQL 16) / Relational Database Service
   # ----------------------------------------------------------------------------
   sentinel-postgres:
     image: postgres:16-alpine
@@ -48,7 +39,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 0s
+      start_period: 2s
     logging:
       driver: "json-file"
       options:
@@ -56,7 +47,7 @@ services:
         max-file: "5"
 
   # ----------------------------------------------------------------------------
-  # 多媒體串流網關 (go2rtc v1.9.4) / Media Streaming Gateway
+  # 2. 多媒體串流網關 (go2rtc) / Media Streaming Gateway
   # ----------------------------------------------------------------------------
   sentinel-media:
     image: alexxit/go2rtc:latest
@@ -73,6 +64,114 @@ services:
       - sentinel-network
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://localhost:1984/api/streams || exit 1"]
+      interval: 10s
+      timeout: 3s
+      start_period: 3s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  # ----------------------------------------------------------------------------
+  # 3. 核心後端引擎 (Go 1.22) / Core Backend Service
+  # ----------------------------------------------------------------------------
+  sentinel-core:
+    build:
+      context: ../../
+      dockerfile: docker/local/Dockerfile.core
+    container_name: sentinel-core
+    restart: unless-stopped
+    shm_size: '256m'
+    ports:
+      - "${CORE_PORT:-8080}:8080"
+    environment:
+      PORT: "8080"
+      APP_ENV: "development"
+      POSTGRES_HOST: "sentinel-postgres"
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-sentinel_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentinel_secure_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-sentinel_db}
+      MEDIA_API_URL: "http://sentinel-media:1984"
+    depends_on:
+      sentinel-postgres:
+        condition: service_healthy
+      sentinel-media:
+        condition: service_healthy
+    volumes:
+      - ${RECORDINGS_PATH:-../../recordings}:/var/recordings:rw
+    networks:
+      - sentinel-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      start_period: 3s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  # ----------------------------------------------------------------------------
+  # 4. AI 視覺推論微服務 (Python 3.11 + YOLOv11) / AI Inference Worker
+  # ----------------------------------------------------------------------------
+  sentinel-ai:
+    build:
+      context: ../../
+      dockerfile: docker/local/Dockerfile.ai
+    container_name: sentinel-ai
+    restart: unless-stopped
+    ipc: "service:sentinel-core" # 共享核心進程之 POSIX /dev/shm 記憶體空間
+    environment:
+      CORE_WS_URL: "ws://sentinel-core:8080/ws/telemetry"
+      CORE_HTTP_URL: "http://sentinel-core:8080/api/v1/internal/ai-telemetry"
+      SHM_PATH: "/dev/shm/sentinel_frame_ring"
+      MODEL_PATH: "models/yolo11n.pt"
+      YOLO_CONFIG_DIR: "/tmp/ultralytics"
+    depends_on:
+      sentinel-core:
+        condition: service_healthy
+    networks:
+      - sentinel-network
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import os, sys; sys.exit(0)' || exit 1"]
+      interval: 10s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  # ----------------------------------------------------------------------------
+  # 5. 前端即時雙光戰情室 (React 18 + Vite + pnpm) / Web War Room Dashboard
+  # ----------------------------------------------------------------------------
+  sentinel-web:
+    build:
+      context: ../../
+      dockerfile: docker/local/Dockerfile.web
+    container_name: sentinel-web
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3000"
+    depends_on:
+      sentinel-core:
+        condition: service_healthy
+      sentinel-media:
+        condition: service_healthy
+    networks:
+      - sentinel-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:3000/ || exit 1"]
       interval: 10s
       timeout: 3s
       start_period: 5s
