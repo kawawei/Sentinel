@@ -181,13 +181,15 @@ func setupRouter(wsHub *ws.Hub, orch *alarm.TelemetryOrchestrator) *gin.Engine {
 	router.Use(zerologMiddleware())
 	router.Use(gin.Recovery())
 
-	// 存活探針 (Liveness Probe)
-	router.GET("/healthz", func(c *gin.Context) {
+	// 存活探針 (Liveness Probe - 支援 GET 與 HEAD 以適配 Docker healthcheck)
+	healthHandler := func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{
 			"status":    "UP",
 			"timestamp": time.Now().UTC().Format(time.RFC3339),
 		})
-	})
+	}
+	router.GET("/healthz", healthHandler)
+	router.HEAD("/healthz", healthHandler)
 
 	// WebSocket 20Hz 遙測即時推播端點
 	if wsHub != nil {
