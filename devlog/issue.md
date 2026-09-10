@@ -75,3 +75,54 @@ YYYY-MM-DD HH:MM — [問題標題]
 
 **驗證結果 (Verification)**
 - `CGO_ENABLED=0 go test ./...` 執行無任何動態鏈接異常，全專案測試穩定通過。
+
+---
+
+### 2026-09-10 12:05 — go2rtc WebRTC 預檢請求遭 CORS 阻擋與 SDP 交換端點 404
+
+**問題描述 (Issue)**
+- 場景：瀏覽器開啟前端戰情室 (`http://localhost:3000`) 請求 WebRTC 串流時。
+- 錯誤訊息：
+  ```text
+  Access to fetch at 'http://localhost:1984/api/whep?src=cam_visible_main' from origin 'http://localhost:3000' has been blocked by CORS policy: Response to preflight request doesn't pass access control check: No 'Access-Control-Allow-Origin' header is present on the requested resource.
+  POST http://localhost:1984/api/whep?src=cam_visible_main 404 (Not Found)
+  ```
+
+**原因分析 (Root Cause)**
+- `configs/go2rtc.yaml` 之 `api` 模組預設未配置 `origin: "*"`，瀏覽器跨埠 (3000 -> 1984) 發送 OPTIONS 預檢請求時被安全拒絕。
+- go2rtc 處理標準 WebRTC SDP 交換之核心端點路徑為 `/api/webrtc?src=<stream>`，非 `/api/whep`，故回傳 HTTP 404。
+
+**解決方案 (Solution)**
+- 在 `configs/go2rtc.yaml` 的 `api` 區塊加入 `origin: "*"`，允許跨來源存取。
+- 在 `sentinel-web/src/constants/config.ts` 中將預設 WebRTC 交換端點由 `/api/whep` 修正為 `/api/webrtc`。
+
+**驗證結果 (Verification)**
+- 發送 `curl -I -X OPTIONS -H "Origin: http://localhost:3000" http://localhost:1984/api/webrtc?src=cam_visible_main`，回傳 HTTP 204 No Content，並包含 `Access-Control-Allow-Origin: *`。
+
+---
+
+### 2026-09-10 12:08 — React 18 開發模式雙重掛載與 WebSocket 依賴循環連線震盪 (Code 1005)
+
+**問題描述 (Issue)**
+- 場景：前端戰情室連接後端遙測 `ws://localhost:8080/ws/telemetry` 時頻繁斷開與重連。
+- 錯誤訊息：
+  ```text
+  WebSocket connection to 'ws://localhost:8080/ws/telemetry' failed: WebSocket is closed before the connection is established.
+  [Telemetry Socket] Disconnected: code=1005, reason=Normal Closure
+  ```
+
+**原因分析 (Root Cause)**
+- React 18 在開發模式 (`StrictMode`) 下會自動執行雙重 Mount/Unmount；先前的 `useEffect` 在清理函數中呼叫 `ws.close()`，若在握手未完成前即 close 會引發連線中斷警告。
+- `useAlarmSocket` Hook 中，`connect` 函式依賴了每次渲染都會變動的 `onFrameReceived` 與 `reconnectAttempts`，形成重複觸發連線與清理的依賴循環震盪。
+- 前端自訂了應用層 `{ type: 'ping' }` 心跳並等待 `{ type: 'pong' }`，但 Go 後端是使用 RFC 6455 原生 WebSocket 控制幀（Opcode 0x9 Ping），瀏覽器核心自動回覆 Opcode 0xA Pong，前端應用層無法收到 `{ type: 'pong' }` 封包，導致前端誤判超時而自毀連線。
+
+**解決方案 (Solution)**
+- 重構 `sentinel-web/src/hooks/use-alarm-socket.ts`：
+  1. 使用 `useRef` 保存 `onFrameReceived` 與 `onStatusChange` 最新回調參照，切斷 React render 依賴鏈。
+  2. 引入 `isMountedRef` 精確追蹤組件生命週期，避免 StrictMode 雙重掛載造成的重複初始化。
+  3. 移除應用層自創的 pongTimeout 判定，完全交由 RFC 6455 原生 WebSocket 底層心跳保活。
+  4. 完善指數退避重連機制 (Exponential Backoff)。
+
+**驗證結果 (Verification)**
+- 前端 `pnpm build` 通過無誤；容器內外 WebSocket 握手順暢建立，20Hz 遙測封包持續穩定傳輸不再中斷。
+
