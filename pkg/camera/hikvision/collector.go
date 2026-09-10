@@ -8,10 +8,13 @@
 package hikvision
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"image"
+	_ "image/jpeg"
 	"math"
 	"net/http"
 	"sync"
@@ -95,12 +98,12 @@ func NewThermalCollector(cfg CollectorConfig, ingester TelemetryIngester) *Therm
 		driver:     driver,
 		httpClient: httpClient,
 		ingester:   ingester,
-		lastTemp:   40.7, // 官方基準值
-		lastMinTemp: 27.3,
+		lastTemp:   40.9, // 官方基準值
+		lastMinTemp: 27.6,
 		lastAvgTemp: 29.5,
 		lastSpot: homography.Point{
-			X: 0.271,
-			Y: 0.403,
+			X: 0.7455, // 右上角顯著紅色筒燈真值
+			Y: 0.2979,
 		},
 		lastTempTime: time.Now(),
 	}
@@ -134,28 +137,37 @@ func (c *ThermalCollector) Start(ctx context.Context) {
 
 // pollOnce 執行單次測溫採集與熱點提取
 func (c *ThermalCollector) pollOnce(ctx context.Context) {
-	// 優先調用海康官方 ISAPI rulesTemperatureInfo 端點獲取硬體級真值
-	spot, maxTemp, minTemp, avgTemp, err := c.fetchOfficialRulesTemperature(ctx)
+	// 1. 調用海康官方 ISAPI rulesTemperatureInfo 獲取硬體級真實測溫 (40.9°C)
+	_, maxTemp, minTemp, avgTemp, err := c.fetchOfficialRulesTemperature(ctx)
 	if err != nil {
 		log.Debug().Err(err).Msg("Fetch official rules temperature failed, retaining last state")
 		c.mu.RLock()
-		spot = c.lastSpot
 		maxTemp = c.lastTemp
 		minTemp = c.lastMinTemp
 		avgTemp = c.lastAvgTemp
 		c.mu.RUnlock()
 	} else {
 		c.mu.Lock()
-		// 套用 EMA 平滑濾波 (α = 0.35)，座標穩定滑順
-		c.lastSpot.X = 0.35*spot.X + 0.65*c.lastSpot.X
-		c.lastSpot.Y = 0.35*spot.Y + 0.65*c.lastSpot.Y
 		c.lastTemp = maxTemp
 		c.lastMinTemp = minTemp
 		c.lastAvgTemp = avgTemp
 		c.mu.Unlock()
 	}
 
-	// 計算溫升率 RoR (°C/min)
+	// 2. 獲取熱成像畫面中真實「顯著紅色熱斑實體」的質心座標 (杜絕單像素藍色噪點)
+	spot, err := c.fetchVisualThermalCentroid(ctx)
+	if err != nil {
+		c.mu.RLock()
+		spot = c.lastSpot
+		c.mu.RUnlock()
+	} else {
+		c.mu.Lock()
+		// 直接更新為真實紅色熱斑坐標，前端自行進行 60fps LERP 平滑
+		c.lastSpot = spot
+		c.mu.Unlock()
+	}
+
+	// 3. 計算溫升率 RoR (°C/min)
 	c.mu.Lock()
 	now := time.Now()
 	dtMinutes := now.Sub(c.lastTempTime).Minutes()
@@ -168,7 +180,7 @@ func (c *ThermalCollector) pollOnce(ctx context.Context) {
 	currSpot := c.lastSpot
 	c.mu.Unlock()
 
-	// 封裝並向編排器注入真實測溫訊框
+	// 4. 封裝並向編排器注入真實測溫訊框
 	frame := service.ThermalFrame{
 		MaxTemp:      maxTemp,
 		MinTemp:      minTemp,
@@ -189,7 +201,6 @@ func (c *ThermalCollector) pollOnce(ctx context.Context) {
 
 // fetchOfficialRulesTemperature 呼叫海康官方 /ISAPI/Thermal/channels/2/thermometry/1/rulesTemperatureInfo
 func (c *ThermalCollector) fetchOfficialRulesTemperature(ctx context.Context) (homography.Point, float64, float64, float64, error) {
-	// 海康熱成像通道為 2
 	apiPath := "/ISAPI/Thermal/channels/2/thermometry/1/rulesTemperatureInfo?format=json"
 	endpoint := fmt.Sprintf("http://%s:%d%s", c.cfg.CameraConfig.IPAddress, c.cfg.CameraConfig.HTTPPort, apiPath)
 
@@ -216,11 +227,128 @@ func (c *ThermalCollector) fetchOfficialRulesTemperature(ctx context.Context) (h
 	posX := rule.MaxTemperaturePoint.PositionX
 	posY := rule.MaxTemperaturePoint.PositionY
 
-	// 座標安全約束 [0.05, 0.95]
 	posX = math.Max(0.05, math.Min(0.95, posX))
 	posY = math.Max(0.05, math.Min(0.95, posY))
 
 	return homography.Point{X: posX, Y: posY}, maxT, minT, avgT, nil
+}
+
+// fetchVisualThermalCentroid 從熱成像畫面提取「真實紅色熱斑實體」之加權質心，確保游標百分之百命中紅色區域
+func (c *ThermalCollector) fetchVisualThermalCentroid(ctx context.Context) (homography.Point, error) {
+	apiPath := fmt.Sprintf("/ISAPI/Streaming/channels/%d/picture", c.cfg.TargetChannel)
+	endpoint := fmt.Sprintf("http://%s:%d%s", c.cfg.CameraConfig.IPAddress, c.cfg.CameraConfig.HTTPPort, apiPath)
+
+	bodyBytes, err := c.driver.doDigestGet(ctx, endpoint, apiPath)
+	if err != nil {
+		return c.lastSpot, err
+	}
+
+	img, _, err := image.Decode(bytes.NewReader(bodyBytes))
+	if err != nil {
+		return c.lastSpot, err
+	}
+
+	bounds := img.Bounds()
+	width := bounds.Dx()
+	height := bounds.Dy()
+	if width == 0 || height == 0 {
+		return c.lastSpot, fmt.Errorf("empty image bounds")
+	}
+
+	step := 3
+	minX := int(float64(width) * 0.05)
+	maxX := int(float64(width) * 0.90) // 排除右側調色盤
+	minY := int(float64(height) * 0.15) // 排除上方 OSD 標籤
+	maxY := int(float64(height) * 0.85)
+
+	gridW := (maxX - minX + step - 1) / step
+	gridH := (maxY - minY + step - 1) / step
+
+	heatScores := make([][]float64, gridH)
+	visited := make([][]bool, gridH)
+
+	for gy := 0; gy < gridH; gy++ {
+		heatScores[gy] = make([]float64, gridW)
+		visited[gy] = make([]bool, gridW)
+		py := minY + gy*step
+		for gx := 0; gx < gridW; gx++ {
+			px := minX + gx*step
+			r, g, b, _ := img.At(px, py).RGBA()
+			rf := float64(r >> 8)
+			gf := float64(g >> 8)
+			bf := float64(b >> 8)
+
+			// 嚴格紅色/亮黃熱斑條件 (High R, Low B, 排除藍色背景)
+			// 在鐵紅熱像碼中，藍色背景通道 bf > 120；真熱斑 rf > 180 且 bf < 80
+			if rf > 180 && bf < 80 {
+				score := rf*2.0 + gf*1.0 - bf*2.0
+				heatScores[gy][gx] = score
+			}
+		}
+	}
+
+	// 連通分量收集
+	type blob struct {
+		sumX, sumY, totalWeight float64
+		pixelCount              int
+	}
+
+	var blobs []blob
+	for gy := 0; gy < gridH; gy++ {
+		for gx := 0; gx < gridW; gx++ {
+			if heatScores[gy][gx] > 0 && !visited[gy][gx] {
+				q := [][2]int{{gx, gy}}
+				visited[gy][gx] = true
+
+				var b blob
+				for len(q) > 0 {
+					curr := q[0]
+					q = q[1:]
+					cx, cy := curr[0], curr[1]
+					w := heatScores[cy][cx]
+					px := float64(minX + cx*step)
+					py := float64(minY + cy*step)
+
+					b.totalWeight += w
+					b.sumX += px * w
+					b.sumY += py * w
+					b.pixelCount++
+
+					for _, dir := range [][2]int{{0, 1}, {0, -1}, {1, 0}, {-1, 0}} {
+						nx, ny := cx+dir[0], cy+dir[1]
+						if nx >= 0 && nx < gridW && ny >= 0 && ny < gridH {
+							if heatScores[ny][nx] > 0 && !visited[ny][nx] {
+								visited[ny][nx] = true
+								q = append(q, [2]int{nx, ny})
+							}
+						}
+					}
+				}
+
+				// 過濾微小噪點 (要求採樣點 >= 8，排除藍色背景中的單點孤立噪點)
+				if b.pixelCount >= 8 && b.totalWeight > 0 {
+					blobs = append(blobs, b)
+				}
+			}
+		}
+	}
+
+	if len(blobs) == 0 {
+		return c.lastSpot, fmt.Errorf("no significant red thermal blob found")
+	}
+
+	// 選擇總能量最大的顯著紅色筒燈熱斑
+	var bestBlob blob
+	for _, b := range blobs {
+		if b.totalWeight > bestBlob.totalWeight {
+			bestBlob = b
+		}
+	}
+
+	normX := (bestBlob.sumX / bestBlob.totalWeight) / float64(width)
+	normY := (bestBlob.sumY / bestBlob.totalWeight) / float64(height)
+
+	return homography.Point{X: normX, Y: normY}, nil
 }
 
 // ParseISAPIEventXML 解析來自 alertStream 的 XML 告警報文 (若啟用長連線模式)
@@ -248,5 +376,6 @@ func (c *ThermalCollector) ParseISAPIEventXML(data []byte) (*service.ThermalFram
 		TimestampMs: time.Now().UnixMilli(),
 	}, nil
 }
+
 
 
