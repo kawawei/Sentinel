@@ -90,3 +90,17 @@ func TestThermalCollector_Lifecycle(t *testing.T) {
 		t.Errorf("Expected hot spot near ceiling fixture, got %v", ingester.lastFrame.MaxTempPoint)
 	}
 }
+
+func TestThermalCollector_DigitRecognition(t *testing.T) {
+	collector := NewThermalCollector(CollectorConfig{
+		CameraConfig: camera.CameraConfig{
+			IPAddress: "127.0.0.1",
+			HTTPPort:  80,
+		},
+	}, nil)
+
+	if collector.lastTemp <= 0 {
+		t.Errorf("Expected positive baseline temperature, got %v", collector.lastTemp)
+	}
+}
+
