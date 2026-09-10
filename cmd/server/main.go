@@ -24,6 +24,8 @@ import (
 	"github.com/sentinel/sentinel-core/internal/delivery/ws"
 	"github.com/sentinel/sentinel-core/internal/domain/service"
 	"github.com/sentinel/sentinel-core/internal/usecase/alarm"
+	"github.com/sentinel/sentinel-core/pkg/camera"
+	"github.com/sentinel/sentinel-core/pkg/camera/hikvision"
 )
 
 // ========================================
@@ -73,6 +75,37 @@ func main() {
 	// 初始化雙光時空融合與遙測編排器
 	telemetryOrch := alarm.NewTelemetryOrchestrator(wsHub, 101)
 	go telemetryOrch.Start(hubCtx)
+
+	// ========================================
+	// 實體相機 ISAPI 即時測溫採集器啟動 / Hikvision Thermal Telemetry Collector
+	// ========================================
+	cameraIP := os.Getenv("CAMERA_IP")
+	if cameraIP == "" {
+		cameraIP = "192.168.18.64"
+	}
+	cameraUser := os.Getenv("CAMERA_USERNAME")
+	if cameraUser == "" {
+		cameraUser = "admin"
+	}
+	cameraPass := os.Getenv("CAMERA_PASSWORD")
+	if cameraPass == "" {
+		cameraPass = "<CAMERA_PASSWORD>"
+	}
+
+	collectorCfg := hikvision.CollectorConfig{
+		CameraConfig: camera.CameraConfig{
+			IPAddress: cameraIP,
+			HTTPPort:  80,
+			RTSPPort:  554,
+			Username:  cameraUser,
+			Password:  cameraPass,
+			Vendor:    "hikvision",
+		},
+		PollInterval:  500 * time.Millisecond,
+		TargetChannel: 201,
+	}
+	thermalCollector := hikvision.NewThermalCollector(collectorCfg, telemetryOrch)
+	go thermalCollector.Start(hubCtx)
 
 	// ========================================
 	// Gin 引擎配置與路由初始化 / Gin Engine & Router Setup
