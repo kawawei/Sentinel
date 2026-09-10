@@ -67,11 +67,12 @@ gantt
     可插拔相機驅動與 ISAPI 引擎       :active, p1_4, 2026-09-28, 2026-10-11
     go2rtc 串流網關整合與熱重載       :        p1_5, 2026-10-05, 2026-10-16
 
-    section Phase 2: AI 推論與雙光時空融合
+    section Phase 2: AI 推論、雙光時空融合與前端即時畫布
     POSIX /dev/shm 零拷貝共享記憶體管線 :crit,   p2_1, 2026-10-07, 2026-10-16
     YOLOv11 TensorRT 10.3 推論引擎    :crit,   p2_2, 2026-10-12, 2026-10-23
     ByteTrack 時序追蹤與顫動特徵分析   :crit,   p2_3, 2026-10-19, 2026-10-28
     雙光多模態時空融合決策引擎         :crit,   p2_4, 2026-10-26, 2026-11-06
+    前端即時雙光視訊與 60fps Canvas 畫布:crit,   p2_5, 2026-10-21, 2026-11-04
 
     section Phase 3: 30天錄影與司法存證
     FFmpeg fMP4 10分鐘無損切片錄影    :        p3_1, 2026-10-14, 2026-10-25
@@ -540,6 +541,48 @@ flowchart TD
     1. 實作 3 秒滑動時間窗口計數器（30 幀），只有在窗口內累計超過 18 幀判定為真實火災，方才向系統核心觸發確警。
     2. 杜絕單幀瞬間雜訊引起的誤告警。
     3. 確警後透過 Go 內部 Channel 向 NFPA 72 狀態機發布 `AlarmTriggeredEvent`。
+
+---
+
+### 4.5 前端即時雙光視訊與 60fps Canvas AI 標註畫布 (WBS-2.5) [敏捷切片提前]
+
+#### WBS-2.5.1 React 18 前端專案初始化與深色戰情主題
+*   **責任角色**: `[Frontend-Web]`
+*   **前置相依**: 無 (None)
+*   **輸出交付物**: `sentinel-web/src/App.tsx`, `sentinel-web/src/main.tsx`, `sentinel-web/tailwind.config.js`
+*   **工期預估**: 3 SP (3 人天)
+*   **驗收條件**:
+    1. 初始化 React 18 + Vite + TypeScript 專案，配置安防深曜石黑主題 (`#0B0F17`)。
+    2. 整合 TailwindCSS 與基礎 UI Layout 組件。
+
+#### WBS-2.5.2 WebRTC WHEP 低延遲雙光視訊播放組件
+*   **責任角色**: `[Frontend-Web]`
+*   **前置相依**: WBS-1.5.1
+*   **輸出交付物**: `sentinel-web/src/components/video-player/WhepPlayer.tsx`, `sentinel-web/src/hooks/use-webrtc-stream.ts`
+*   **工期預估**: 4 SP (4 人天)
+*   **驗收條件**:
+    1. 整合 WHEP (RFC 8825) HTTP POST SDP 交換，實測連線延遲 $< 300\text{ms}$。
+    2. 支援可見光與熱成像雙通道切換、並排顯示與子母畫面 (PIP)。
+
+#### WBS-2.5.3 HTML5 Canvas 60fps 動態標註畫布與追蹤游標
+*   **責任角色**: `[Frontend-Web]`
+*   **前置相依**: WBS-2.5.2, WBS-2.4.3
+*   **輸出交付物**: `sentinel-web/src/components/thermal-overlay/ThermalOverlay.tsx`
+*   **工期預估**: 4 SP (4 人天)
+*   **驗收條件**:
+    1. 實作覆蓋於視訊上層的透明 Canvas 畫布，以 `requestAnimationFrame` 保持 60fps 順暢渲染。
+    2. 動態繪製紅色火焰辨識框 (含置信度標籤)、黃色煙霧擴散框。
+    3. 動態繪製熱成像最高溫十字追蹤游標與即時攝氏溫度數字標籤。
+
+#### WBS-2.5.4 WebSocket 20Hz 遙測即時連線與座標平滑插值
+*   **責任角色**: `[Frontend-Web]`, `[Backend-Core]`
+*   **前置相依**: WBS-2.5.3
+*   **輸出交付物**: `internal/delivery/ws/hub.go`, `sentinel-web/src/hooks/use-alarm-socket.ts`
+*   **工期預估**: 3 SP (3 人天)
+*   **驗收條件**:
+    1. Go 後端以 20Hz 頻率透過 WebSocket 廣播 AI BBox 座標與熱成像最高溫點。
+    2. 前端採用線性插值 (LERP) 平滑游標移動軌跡，抑制網路抖動造成的卡頓與抽搐。
+    3. 斷線時自動啟動指數退避重連。
 
 ---
 
