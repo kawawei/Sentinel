@@ -49,12 +49,11 @@ func NewTelemetryOrchestrator(wsHub *ws.Hub, channelID uint32) *TelemetryOrchest
 			RoR:         0.0,
 			TimestampMs: time.Now().UnixMilli(),
 		},
-		latestYOLO: make([]service.YOLODetection, 0),
-		// 預設單位矩陣 (當尚未完成 4 點標定時)
+		// 預設雙光單應性映射矩陣 (實體雙光攝影機 192.168.18.64 雙光特徵標定參數: 熱像 -> 可見光)
 		hMatrix: homography.Matrix3x3{
-			{1.0, 0.0, 0.0},
-			{0.0, 1.0, 0.0},
-			{0.0, 0.0, 1.0},
+			{0.54665863, -0.11110029, 0.20590235},
+			{-0.04612449, 0.68591464, 0.08092959},
+			{-0.11712697, -0.18791417, 1.00000000},
 		},
 		lastEvaluated: service.FusionDecision{
 			AlarmLevel:      service.AlarmLevelNormal,
@@ -128,6 +127,9 @@ func (o *TelemetryOrchestrator) Start(ctx context.Context) {
 				})
 			}
 
+			// 空間映射：透過單應性矩陣將熱成像測溫點變換至可見光畫面平面
+			visPt := homography.TransformPoint(hMat, currentThermal.MaxTempPoint)
+
 			// 廣播給所有連線的前端
 			payload := &ws.TelemetryPayload{
 				Type:      "telemetry",
@@ -139,6 +141,10 @@ func (o *TelemetryOrchestrator) Start(ctx context.Context) {
 				MaxTempPoint: ws.Point{
 					X: currentThermal.MaxTempPoint.X,
 					Y: currentThermal.MaxTempPoint.Y,
+				},
+				MaxTempPointVisible: ws.Point{
+					X: visPt.X,
+					Y: visPt.Y,
 				},
 				Detections: detPayloads,
 				AlarmLevel: string(decision.AlarmLevel),

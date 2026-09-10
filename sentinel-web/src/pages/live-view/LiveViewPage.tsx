@@ -242,6 +242,7 @@ export const LiveViewPage: React.FC = () => {
                   showDetections={showDetections}
                   showMaxTemp={showMaxTemp}
                   showRoi={showRoi}
+                  spectrumMode="visible"
                 />
               </WhepPlayer>
             </div>
@@ -250,7 +251,7 @@ export const LiveViewPage: React.FC = () => {
           {/* 模式二：雙光並排視圖 (Side-by-Side) */}
           {layoutMode === 'side-by-side' && (
             <div className="w-full h-full grid grid-cols-2 gap-3">
-              {/* 左側：可見光串流 + 標註層 */}
+              {/* 左側：可見光串流 + 標註層 (使用雙光單應性映射點位) */}
               <div className="w-full h-full relative">
                 <WhepPlayer
                   streamUrl={visibleWhepUrl}
@@ -261,13 +262,14 @@ export const LiveViewPage: React.FC = () => {
                     telemetryState={interpolatedState}
                     roiRegions={DEFAULT_ROI_REGIONS}
                     showDetections={showDetections}
-                    showMaxTemp={false} // 可見光端暫不疊加熱像未投影游標 (待雙光標定後再行反向映射)
+                    showMaxTemp={showMaxTemp}
                     showRoi={showRoi}
+                    spectrumMode="visible"
                   />
                 </WhepPlayer>
               </div>
 
-              {/* 右側：熱成像串流 + 標註層 */}
+              {/* 右側：熱成像串流 + 標註層 (使用熱成像原生測溫點位) */}
               <div className="w-full h-full relative">
                 <WhepPlayer
                   streamUrl={thermalWhepUrl}
@@ -280,6 +282,7 @@ export const LiveViewPage: React.FC = () => {
                     showDetections={false} // 熱成像端僅繪製十字游標與 ROI
                     showMaxTemp={showMaxTemp}
                     showRoi={showRoi}
+                    spectrumMode="thermal"
                   />
                 </WhepPlayer>
               </div>
@@ -302,6 +305,7 @@ export const LiveViewPage: React.FC = () => {
                     showDetections={!pipSwapped && showDetections}
                     showMaxTemp={showMaxTemp}
                     showRoi={showRoi}
+                    spectrumMode={pipSwapped ? 'thermal' : 'visible'}
                   />
                 </WhepPlayer>
               </div>

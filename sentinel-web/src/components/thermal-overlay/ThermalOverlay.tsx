@@ -30,6 +30,7 @@ export interface ThermalOverlayProps {
   showDetections?: boolean;
   showMaxTemp?: boolean;
   showRoi?: boolean;
+  spectrumMode?: 'visible' | 'thermal';
   className?: string;
 }
 
@@ -108,6 +109,7 @@ export const ThermalOverlay: React.FC<ThermalOverlayProps> = ({
   showDetections = true,
   showMaxTemp = true,
   showRoi = true,
+  spectrumMode = 'thermal',
   className = '',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -117,8 +119,8 @@ export const ThermalOverlay: React.FC<ThermalOverlayProps> = ({
   const stateRef = useRef(telemetryState);
   stateRef.current = telemetryState;
 
-  const propsRef = useRef({ showDetections, showMaxTemp, showRoi, roiRegions });
-  propsRef.current = { showDetections, showMaxTemp, showRoi, roiRegions };
+  const propsRef = useRef({ showDetections, showMaxTemp, showRoi, roiRegions, spectrumMode });
+  propsRef.current = { showDetections, showMaxTemp, showRoi, roiRegions, spectrumMode };
 
   // ========================================
   // 60fps Canvas 渲染循環 / 60fps Render Loop
@@ -147,7 +149,7 @@ export const ThermalOverlay: React.FC<ThermalOverlayProps> = ({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
 
-      const { maxTempPoint, detections } = stateRef.current;
+      const { detections } = stateRef.current;
       const {
         showDetections: visibleDetections,
         showMaxTemp: visibleMaxTemp,
@@ -286,12 +288,16 @@ export const ThermalOverlay: React.FC<ThermalOverlayProps> = ({
       }
 
       // ----------------------------------------
-      // 3. 繪製熱成像最高溫十字追蹤游標與即時溫度標籤
+      // 3. 繪製熱成像/可見光最高溫十字追蹤游標與即時溫度標籤
       // ----------------------------------------
-      if (visibleMaxTemp && maxTempPoint) {
-        const cx = offsetX + maxTempPoint.x * renderWidth;
-        const cy = offsetY + maxTempPoint.y * renderHeight;
-        const temp = maxTempPoint.temp;
+      const targetPoint = (propsRef.current.spectrumMode === 'visible' && stateRef.current.maxTempPointVisible)
+        ? stateRef.current.maxTempPointVisible
+        : stateRef.current.maxTempPoint;
+
+      if (visibleMaxTemp && targetPoint) {
+        const cx = offsetX + targetPoint.x * renderWidth;
+        const cy = offsetY + targetPoint.y * renderHeight;
+        const temp = targetPoint.temp;
 
         // 判斷溫度色階
         let cursorColor = COLOR_TEMP_CYAN;

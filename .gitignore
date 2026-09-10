@@ -122,7 +122,8 @@ segments/
 snapshots/
 *.mp4
 *.fmp4
-*.ts
+recordings/**/*.ts
+segments/**/*.ts
 *.m4s
 *.h264
 *.h265
