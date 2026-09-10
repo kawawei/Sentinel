@@ -329,14 +329,21 @@ export const ThermalOverlay: React.FC<ThermalOverlayProps> = ({
 
         // ----------------------------------------
         // 繪製半透明即時溫度懸浮標籤 (Pill Tag)
+        // 優先置於十字游標正上方居中，避免遮擋熱斑紅心或造成向右偏斜錯覺
         // ----------------------------------------
         const tempText = `🔥 ${temp.toFixed(1)}°C`;
         ctx.font = `bold 12px ${CANVAS_FONT_FAMILY}`;
         const tempMetrics = ctx.measureText(tempText);
         const pillWidth = tempMetrics.width + 16;
         const pillHeight = 22;
-        const pillX = Math.min(cx + sz + 4, offsetX + renderWidth - pillWidth - 4);
-        const pillY = Math.max(cy - pillHeight / 2, offsetY + 4);
+        let pillX = cx - pillWidth / 2;
+        let pillY = cy - sz - pillHeight - 6;
+
+        // 若上方超出畫布渲染區則置於下方
+        if (pillY < offsetY + 4) {
+          pillY = cy + sz + 6;
+        }
+        pillX = Math.max(offsetX + 4, Math.min(pillX, offsetX + renderWidth - pillWidth - 4));
 
         // 膠囊標籤背景 (深黑半透明 + 邊框)
         ctx.fillStyle = 'rgba(11, 15, 23, 0.88)';

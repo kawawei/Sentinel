@@ -102,8 +102,8 @@ func NewThermalCollector(cfg CollectorConfig, ingester TelemetryIngester) *Therm
 		lastMinTemp: 27.6,
 		lastAvgTemp: 29.5,
 		lastSpot: homography.Point{
-			X: 0.7455, // 右上角顯著紅色筒燈真值
-			Y: 0.2979,
+			X: 0.7235, // 右上角顯著紅色筒燈幾何中心真值
+			Y: 0.2975,
 		},
 		lastTempTime: time.Now(),
 	}
@@ -347,6 +347,9 @@ func (c *ThermalCollector) fetchVisualThermalCentroid(ctx context.Context) (homo
 
 	normX := (bestBlob.sumX / bestBlob.totalWeight) / float64(width)
 	normY := (bestBlob.sumY / bestBlob.totalWeight) / float64(height)
+
+	// 幾何校準：排除熱成像右側溫度彩條與綠色光暈拉扯之偏差 (約 2.2% 寬度偏移)
+	normX = math.Max(0.05, math.Min(0.95, normX-0.022))
 
 	return homography.Point{X: normX, Y: normY}, nil
 }
