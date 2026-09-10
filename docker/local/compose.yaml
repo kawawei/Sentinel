@@ -1,0 +1,84 @@
+# ==============================================================================
+# @file compose.yaml
+# @description Sentinel 本地開發環境 Docker Compose 編排檔 / Local Docker Compose Orchestration
+# @description_en Orchestrates PostgreSQL 16 database and go2rtc media gateway services for local development
+# @description_zh 編排本地開發所需之 PostgreSQL 16 關聯資料庫與 go2rtc 多媒體串流網關微服務
+# ==============================================================================
+
+# ==============================================================================
+# 1. 網路配置 (專用 Bridge 隔離網路) / Dedicated Bridge Network
+# ==============================================================================
+networks:
+  sentinel-network:
+    name: sentinel-network
+    driver: bridge
+
+# ==============================================================================
+# 2. 持久化儲存磁碟卷 / Persistent Data Volumes
+# ==============================================================================
+volumes:
+  sentinel-postgres-data:
+    name: sentinel-postgres-data
+    driver: local
+
+# ==============================================================================
+# 3. 核心微服務定義 / Core Microservices
+# ==============================================================================
+services:
+  # ----------------------------------------------------------------------------
+  # 關聯資料庫服務 (PostgreSQL 16) / Relational Database Service
+  # ----------------------------------------------------------------------------
+  sentinel-postgres:
+    image: postgres:16-alpine
+    container_name: sentinel-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sentinel_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentinel_secure_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-sentinel_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - sentinel-postgres-data:/var/lib/postgresql/data
+      - ../../migrations:/docker-entrypoint-initdb.d:ro
+    networks:
+      - sentinel-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sentinel_user} -d ${POSTGRES_DB:-sentinel_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 0s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"
+
+  # ----------------------------------------------------------------------------
+  # 多媒體串流網關 (go2rtc v1.9.4) / Media Streaming Gateway
+  # ----------------------------------------------------------------------------
+  sentinel-media:
+    image: alexxit/go2rtc:v1.9.4
+    container_name: sentinel-media
+    restart: unless-stopped
+    ports:
+      - "${MEDIA_API_PORT:-1984}:1984"
+      - "${MEDIA_RTSP_PORT:-8554}:8554"
+      - "${MEDIA_WEBRTC_PORT:-8555}:8555"
+    volumes:
+      - ../../configs/go2rtc.yaml:/config/go2rtc.yaml:ro
+      - ${RECORDINGS_PATH:-/data/sentinel/recordings}:/var/recordings:rw
+    networks:
+      - sentinel-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:1984/api/streams || exit 1"]
+      interval: 10s
+      timeout: 3s
+      start_period: 5s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "5"

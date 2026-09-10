@@ -1,0 +1,38 @@
+# ==============================================================================
+# @file go2rtc.yaml
+# @description go2rtc 串流網關配置檔 / go2rtc Media Gateway Configuration
+# @description_en Configures API, RTSP, WebRTC listeners, and 4-channel dual-spectrum camera streams for 192.168.18.64
+# @description_zh 配置 REST API、RTSP、WebRTC 監聽端口與實體雙光相機 (192.168.18.64) 4 路雙光串流
+# ==============================================================================
+
+# ==============================================================================
+# 1. 服務監聽端口配置 / Server Listener Endpoints
+# ==============================================================================
+api:
+  listen: ":1984"
+
+rtsp:
+  listen: ":8554"
+
+webrtc:
+  listen: ":8555"
+
+# ==============================================================================
+# 2. 實體相機雙光串流定義 (192.168.18.64) / Dual-Spectrum Camera Streams
+# ==============================================================================
+streams:
+  # 可見光主碼流 (高畫質監控與 AI 視覺推論) / Visible Light Main Stream (High Resolution)
+  cam_visible_main:
+    - rtsp://admin:<CAMERA_PASSWORD>@192.168.18.64:554/Streaming/Channels/101
+
+  # 可見光子碼流 (多分割即時預覽與頻寬節省) / Visible Light Sub Stream (Multi-grid Preview)
+  cam_visible_sub:
+    - rtsp://admin:<CAMERA_PASSWORD>@192.168.18.64:554/Streaming/Channels/102
+
+  # 熱成像測溫主碼流 (高解析度測溫矩陣與熱區視覺化) / Thermal Main Stream (Thermography Analysis)
+  cam_thermal_main:
+    - rtsp://admin:<CAMERA_PASSWORD>@192.168.18.64:554/Streaming/Channels/201
+
+  # 熱成像測溫子碼流 (熱成像多格預覽串流) / Thermal Sub Stream (Thermal Preview)
+  cam_thermal_sub:
+    - rtsp://admin:<CAMERA_PASSWORD>@192.168.18.64:554/Streaming/Channels/202
