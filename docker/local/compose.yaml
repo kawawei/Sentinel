@@ -37,7 +37,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sentinel_secure_pass}
       POSTGRES_DB: ${POSTGRES_DB:-sentinel_db}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${POSTGRES_PORT:-5433}:5432"
     volumes:
       - sentinel-postgres-data:/var/lib/postgresql/data
       - ../../migrations:/docker-entrypoint-initdb.d:ro
@@ -59,7 +59,7 @@ services:
   # 多媒體串流網關 (go2rtc v1.9.4) / Media Streaming Gateway
   # ----------------------------------------------------------------------------
   sentinel-media:
-    image: alexxit/go2rtc:v1.9.4
+    image: alexxit/go2rtc:latest
     container_name: sentinel-media
     restart: unless-stopped
     ports:
@@ -68,7 +68,7 @@ services:
       - "${MEDIA_WEBRTC_PORT:-8555}:8555"
     volumes:
       - ../../configs/go2rtc.yaml:/config/go2rtc.yaml:ro
-      - ${RECORDINGS_PATH:-/data/sentinel/recordings}:/var/recordings:rw
+      - ${RECORDINGS_PATH:-../../recordings}:/var/recordings:rw
     networks:
       - sentinel-network
     healthcheck:
