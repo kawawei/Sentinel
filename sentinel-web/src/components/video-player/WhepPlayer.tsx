@@ -76,6 +76,12 @@ export const WhepPlayer: React.FC<WhepPlayerProps> = ({
         muted={muted}
         autoPlay={autoPlay}
         playsInline
+        onLoadedMetadata={(e) => {
+          (e.target as HTMLVideoElement).play().catch(() => {});
+        }}
+        onCanPlay={(e) => {
+          (e.target as HTMLVideoElement).play().catch(() => {});
+        }}
         className="w-full h-full object-contain bg-black"
       />
 

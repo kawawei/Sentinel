@@ -99,6 +99,8 @@ YYYY-MM-DD HH:MM — [問題標題]
 **驗證結果 (Verification)**
 - 發送 `curl -I -X OPTIONS -H "Origin: http://localhost:3000" http://localhost:1984/api/webrtc?src=cam_visible_main`，回傳 HTTP 204 No Content，並包含 `Access-Control-Allow-Origin: *`。
 
+紀錄時間：12:05
+
 ---
 
 ### 2026-09-10 12:08 — React 18 開發模式雙重掛載與 WebSocket 依賴循環連線震盪 (Code 1005)
@@ -125,4 +127,35 @@ YYYY-MM-DD HH:MM — [問題標題]
 
 **驗證結果 (Verification)**
 - 前端 `pnpm build` 通過無誤；容器內外 WebSocket 握手順暢建立，20Hz 遙測封包持續穩定傳輸不再中斷。
+
+紀錄時間：12:08
+
+---
+
+### 2026-09-10 12:13 — WebRTC 視訊黑畫面：Docker 缺少 8555/UDP 映射與 go2rtc 缺少本機 Host Candidate
+
+**問題描述 (Issue)**
+- 場景：瀏覽器成功連接 WebSocket 遙測與 WebRTC 信令（顯示綠燈），但視訊區域畫面完全黑屏不顯示。
+- 現象：
+  - go2rtc 產生之 SDP 僅包含 Docker 內部 IP (`172.23.0.3`) 或未映射之外網隨機 UDP 端口。
+  - Docker Compose 僅映射 `8555:8555/tcp`，缺少 `8555/udp`，導致宿主機瀏覽器之 WebRTC UDP 媒體封包全部被阻擋。
+  - 前端 `pc.ontrack` 在部分 WebRTC 實現下若 `event.streams` 為空，未主動從 `event.track` 構建 `MediaStream`，導致 `<video>` 元素之 `srcObject` 為 null。
+
+**原因分析 (Root Cause)**
+1. Docker 容器端口預設為 TCP 協定，WebRTC 主要傳輸協議為 UDP，未指定 `/udp` 即無法接收 RTP 視訊封包。
+2. go2rtc 需在 `candidates` 明確聲明 `127.0.0.1:8555`，宿主機瀏覽器方能藉由 Host Candidate 進行近端直連。
+3. 前端組件需在 `onLoadedMetadata` 與 `onCanPlay` 時觸發自動播放保險，並妥善封裝 `event.track` 至 `MediaStream`。
+
+**解決方案 (Solution)**
+1. 在 `docker/local/compose.yaml` 中為 `sentinel-media` 增加 `8555:8555/udp` 端口映射。
+2. 在 `configs/go2rtc.yaml` 的 `webrtc` 節點新增 `candidates: [127.0.0.1:8555]`。
+3. 在 `sentinel-web/src/hooks/use-webrtc-stream.ts` 中加入 `event.track` 回退建立 `new MediaStream([event.track])` 及 `transceivers` 保底邏輯。
+4. 在 `WhepPlayer.tsx` 中增添 `onLoadedMetadata` 與 `onCanPlay` 主動播放處理。
+
+**驗證結果 (Verification)**
+- 發送 SDP Offer 測試，go2rtc 正確返回 `candidate:... 127.0.0.1 8555 typ host`。
+- 重建容器後 5 大微服務全數 🟢 Healthy。
+
+紀錄時間：12:15
+
 

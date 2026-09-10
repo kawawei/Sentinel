@@ -56,7 +56,8 @@ services:
     ports:
       - "${MEDIA_API_PORT:-1984}:1984"
       - "${MEDIA_RTSP_PORT:-8554}:8554"
-      - "${MEDIA_WEBRTC_PORT:-8555}:8555"
+      - "${MEDIA_WEBRTC_PORT:-8555}:8555/tcp"
+      - "${MEDIA_WEBRTC_PORT:-8555}:8555/udp"
     volumes:
       - ../../configs/go2rtc.yaml:/config/go2rtc.yaml:ro
       - ${RECORDINGS_PATH:-../../recordings}:/var/recordings:rw
