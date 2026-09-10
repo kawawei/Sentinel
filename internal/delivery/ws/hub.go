@@ -36,13 +36,15 @@ type DetectionPayload struct {
 
 // TelemetryPayload 20Hz 遙測廣播資料協定
 type TelemetryPayload struct {
-	Type         string             `json:"type"`           // 固定為 "telemetry"
-	Timestamp    int64              `json:"timestamp"`      // 毫秒時間戳
-	ChannelID    uint32             `json:"channel_id"`     // 攝影機通道 ID
-	MaxTemp      float64            `json:"max_temp"`       // 最高溫 (°C)
-	MaxTempPoint Point              `json:"max_temp_point"` // 最高溫座標
-	Detections   []DetectionPayload `json:"detections"`     // AI 辨識框
-	AlarmLevel   string             `json:"alarm_level"`    // FIRE_ALARM, SUPERVISORY, NORMAL
+	Type         string             `json:"type"`                // 固定為 "telemetry"
+	Timestamp    int64              `json:"timestamp"`           // 毫秒時間戳
+	ChannelID    uint32             `json:"channel_id"`          // 攝影機通道 ID
+	MaxTemp      float64            `json:"max_temp"`            // 最高溫 (°C)
+	MinTemp      float64            `json:"min_temp,omitempty"`  // 最低溫 (°C)
+	AvgTemp      float64            `json:"avg_temp,omitempty"`  // 平均溫 (°C)
+	MaxTempPoint Point              `json:"max_temp_point"`      // 最高溫座標
+	Detections   []DetectionPayload `json:"detections"`          // AI 辨識框
+	AlarmLevel   string             `json:"alarm_level"`         // FIRE_ALARM, SUPERVISORY, NORMAL
 }
 
 // ========================================

@@ -68,6 +68,8 @@ type YOLODetection struct {
 // ThermalFrame 熱成像遙測資料訊框
 type ThermalFrame struct {
 	MaxTemp      float64          `json:"max_temp"`       // 全景或區域最高溫 (°C)
+	MinTemp      float64          `json:"min_temp"`       // 全景或區域最低溫 (°C)
+	AvgTemp      float64          `json:"avg_temp"`       // 全景或區域平均溫 (°C)
 	MaxTempPoint homography.Point `json:"max_temp_point"` // 最高溫座標點 (歸一化 x, y)
 	RoR          float64          `json:"ror"`            // 溫升率 Rate of Rise (°C/min)
 	HotSpotROI   *Rect            `json:"hot_spot_roi"`   // 熱斑測溫區域 (可為空)

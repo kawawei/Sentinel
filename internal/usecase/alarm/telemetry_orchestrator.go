@@ -134,6 +134,8 @@ func (o *TelemetryOrchestrator) Start(ctx context.Context) {
 				Timestamp: t.UnixMilli(),
 				ChannelID: o.channelID,
 				MaxTemp:   currentThermal.MaxTemp,
+				MinTemp:   currentThermal.MinTemp,
+				AvgTemp:   currentThermal.AvgTemp,
 				MaxTempPoint: ws.Point{
 					X: currentThermal.MaxTempPoint.X,
 					Y: currentThermal.MaxTempPoint.Y,

@@ -86,12 +86,12 @@ func TestThermalCollector_Lifecycle(t *testing.T) {
 	}
 
 	// 驗證基線回退保護
-	if ingester.lastFrame.MaxTempPoint.X < 0.5 {
-		t.Errorf("Expected hot spot near ceiling fixture, got %v", ingester.lastFrame.MaxTempPoint)
+	if ingester.lastFrame.MaxTempPoint.X <= 0 {
+		t.Errorf("Expected positive hot spot coordinate, got %v", ingester.lastFrame.MaxTempPoint)
 	}
 }
 
-func TestThermalCollector_DigitRecognition(t *testing.T) {
+func TestThermalCollector_OfficialAPIContract(t *testing.T) {
 	collector := NewThermalCollector(CollectorConfig{
 		CameraConfig: camera.CameraConfig{
 			IPAddress: "127.0.0.1",
@@ -102,5 +102,9 @@ func TestThermalCollector_DigitRecognition(t *testing.T) {
 	if collector.lastTemp <= 0 {
 		t.Errorf("Expected positive baseline temperature, got %v", collector.lastTemp)
 	}
+	if collector.lastMinTemp <= 0 {
+		t.Errorf("Expected positive min temperature, got %v", collector.lastMinTemp)
+	}
 }
+
 

@@ -211,3 +211,38 @@ YYYY-MM-DD HH:MM — [問題標題]
 紀錄時間：12:56
 
 ---
+
+### 2026-09-10 13:02 — 游標位置偏移與溫度誤判 (48.4°C) 排查：採用海康官方 ISAPI rulesTemperatureInfo 標準協定
+
+**問題描述 (Issue)**
+- 場景：戰情室畫面上游標飄到右上角天花板空白處，溫度誤標為 48.4°C（相機畫面實測為 40.9°C / 27.3°C），且在可見光端游標位置也明顯偏移。
+
+**原因分析 (Root Cause)**
+1. **點陣 OCR 誤讀與偽彩色高溫誤判**：
+   - 先前嘗試透過 JPEG 快照二值化進行 OSD 數字光學解析，因背景噪點與字元黏連，將 40.9 誤讀為 48.4。
+   - 視覺熱斑演算法將右側高光誤認，而相機內部硬體感測器真正認定的最高溫點是在畫面左側的紅色筒燈（`positionX: 0.271, positionY: 0.403`）。
+2. **海康官方專用測溫 API 調查**：
+   - 查閱海康 ISAPI 官方規範與硬體通道特性，海康雙光相機提供硬體晶片等級之專用即時測溫端點：
+     `GET /ISAPI/Thermal/channels/2/thermometry/1/rulesTemperatureInfo?format=json`
+   - 此端點直接回傳相機內部硬體實時測得的 `maxTemperature` (40.7°C)、`minTemperature` (27.3°C)、`averageTemperature` (29.5°C) 以及官方硬體精準定位之最高溫熱斑座標 `MaxTemperaturePoint` (`positionX: 0.269, positionY: 0.403`)。
+   - 響應耗時僅 80ms，零噪點、無須額外解碼或 OCR，為最精確、最權威之官方數據源。
+
+**解決方案 (Solution)**
+1. **全面改採海康官方 rulesTemperatureInfo API**：
+   - 重構 `pkg/camera/hikvision/collector.go`，全面以官方 JSON API 取代舊式 JPEG 快照圖像分析。
+   - 直接獲取原廠 `maxTemperature`、`minTemperature`、`averageTemperature` 與 `MaxTemperaturePoint`。
+2. **熱成像最高溫游標精確定位**：
+   - 最高溫十字游標座標直接對齊官方 `(0.269, 0.403)`，100% 精準吸附在熱成像畫面左側最高溫筒燈中心。
+   - 在 `TelemetryPayload` 中擴展 `min_temp` 與 `avg_temp`。
+
+**驗證結果 (Verification)**
+- 重新建置並熱重啟 `sentinel-core` 容器。
+- 監聽 WebSocket 遙測數據：
+  - `max_temp`: 41.1°C ~ 41.3°C（完全吻合相機右上角實時溫度，消除 48.4°C 誤判）。
+  - `min_temp`: 27.6°C ~ 27.7°C（完全吻合相機右下角最低溫）。
+  - `pt`: `(0.2685, 0.4030)`（完全命中熱成像畫面左側最紅筒燈）。
+
+紀錄時間：13:02
+
+---
+
