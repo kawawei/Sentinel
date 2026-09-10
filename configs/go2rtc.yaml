@@ -26,16 +26,16 @@ webrtc:
 streams:
   # 可見光主碼流 (高畫質監控與 AI 視覺推論) / Visible Light Main Stream (High Resolution)
   cam_visible_main:
-    - rtsp://admin:<CAMERA_PASSWORD>@192.168.18.64:554/Streaming/Channels/101
+    - rtsp://admin:<CAMERA_PASSWORD>@192.168.18.64:554/Streaming/Channels/101#transport=tcp
 
   # 可見光子碼流 (多分割即時預覽與頻寬節省) / Visible Light Sub Stream (Multi-grid Preview)
   cam_visible_sub:
-    - rtsp://admin:<CAMERA_PASSWORD>@192.168.18.64:554/Streaming/Channels/102
+    - rtsp://admin:<CAMERA_PASSWORD>@192.168.18.64:554/Streaming/Channels/102#transport=tcp
 
   # 熱成像測溫主碼流 (高解析度測溫矩陣與熱區視覺化) / Thermal Main Stream (Thermography Analysis)
   cam_thermal_main:
-    - rtsp://admin:<CAMERA_PASSWORD>@192.168.18.64:554/Streaming/Channels/201
+    - rtsp://admin:<CAMERA_PASSWORD>@192.168.18.64:554/Streaming/Channels/201#transport=tcp
 
   # 熱成像測溫子碼流 (熱成像多格預覽串流) / Thermal Sub Stream (Thermal Preview)
   cam_thermal_sub:
-    - rtsp://admin:<CAMERA_PASSWORD>@192.168.18.64:554/Streaming/Channels/202
+    - rtsp://admin:<CAMERA_PASSWORD>@192.168.18.64:554/Streaming/Channels/202#transport=tcp

@@ -346,7 +346,34 @@ YYYY-MM-DD HH:MM — [問題標題]
 - 監聽 WebSocket：同時精確輸出 `thermal_pt=(0.7235, 0.2970)` 與 `visible_pt=(0.6614, 0.2923)`。
 - 可見光畫面上的游標完美釘在可見光右上角發熱筒燈上，徹底告別門框！
 
-紀錄時間：13:50
+### 2026-09-10 18:10 — go2rtc 與相機 RTSP 連線 i/o timeout 導致前端 WHEP 阻塞排查與修復
+
+**問題描述 (Issue)**
+- 場景：瀏覽器頂部狀態正常（WebSocket 在線），但畫面視訊轉圈卡在「WebRTC WHEP 建立中...」。
+- 檢查 `sentinel-media` 容器日誌：出現 `error="read tcp ...:554: i/o timeout"` 與 `error="streams: dial tcp ...:554: i/o timeout"`。
+
+**原因分析 (Root Cause)**
+1. **RTSP 傳輸協議預設模式不穩定**：
+   - 海康攝影機在未明確指定傳輸模式時，預設優先採用 UDP 或進行雙向對講（backchannel）協商。
+   - 在網路波動或長時間連線後，UDP 封包因網路環境丟失，導致 go2rtc 讀取 RTSP 串流時發生 `i/o timeout`。
+
+**解決方案 (Solution)**
+1. **強制 Interleaved TCP 傳輸**：
+   - 在 `configs/go2rtc.yaml` 中，為所有 4 路雙光串流 URL 追加 `#transport=tcp` 參數：
+     ```yaml
+     cam_visible_main:
+       - rtsp://admin:<CAMERA_PASSWORD>@192.168.18.64:554/Streaming/Channels/101#transport=tcp
+     cam_thermal_main:
+       - rtsp://admin:<CAMERA_PASSWORD>@192.168.18.64:554/Streaming/Channels/201#transport=tcp
+     ```
+2. **熱重啟 `sentinel-media` 串流網關**：
+   - 重啟後 go2rtc 嚴格採用 RTSP over TCP 直連攝影機。
+
+**驗證結果 (Verification)**
+- 測試從 go2rtc 即時提取可見光與熱成像 JPEG 幀，皆秒級返回。
+- 前端 `http://localhost:3000` 正常回傳 200 OK，WebSocket 持續推播雙光座標真值。
+
+紀錄時間：18:10
 
 ---
 
