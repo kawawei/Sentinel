@@ -41,9 +41,7 @@ logger = logging.getLogger("sentinel.ai.main")
 
 SHM_PATH = os.getenv("SHM_PATH", SHM_PATH_DEFAULT)
 CORE_WS_URL = os.getenv("CORE_WS_URL", "ws://sentinel-nvr-core:8080/ws/v1/internal/ai-telemetry")
-CORE_HTTP_URL = os.getenv("CORE_HTTP_URL", "http://sentinel-nvr-core:8080/api/v1/internal/ai-events")
-MODEL_PATH = os.getenv("MODEL_PATH", "models/yolov11_fire_smoke.onnx")
-SIMULATION_MODE = os.getenv("SIMULATION_MODE", "0").lower() in ("1", "true", "yes")
+MODEL_PATH = os.getenv("MODEL_PATH", "models/yolo11n.pt")
 CAMERA_ID_DEFAULT = os.getenv("CAMERA_ID_DEFAULT", "cam-001")
 
 
@@ -79,7 +77,6 @@ class SentinelAiWorker:
             model_path=MODEL_PATH,
             conf_threshold=0.45,
             iou_threshold=0.45,
-            force_simulation=SIMULATION_MODE,
         )
 
         # 3. 實例化火焰 8~15Hz 物理顫動特徵分析器
@@ -89,7 +86,7 @@ class SentinelAiWorker:
             cleanup_ttl_sec=3.0,
         )
 
-        logger.info("Sentinel AI 微服務核心元件初始化完畢 (模擬模式: %s)", self.infer_engine.is_simulation_mode)
+        logger.info("Sentinel AI 微服務核心元件初始化完畢 (加載模型: %s)", self.infer_engine.model_path)
 
     # ==========================================================================
     # 影像解碼適配 / Image Decode & Color Conversion

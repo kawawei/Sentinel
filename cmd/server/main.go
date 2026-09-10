@@ -22,6 +22,8 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 	"github.com/sentinel/sentinel-core/internal/delivery/ws"
+	"github.com/sentinel/sentinel-core/internal/domain/service"
+	"github.com/sentinel/sentinel-core/internal/usecase/alarm"
 )
 
 // ========================================
@@ -67,12 +69,15 @@ func main() {
 
 	wsHub := ws.NewHub()
 	go wsHub.Run(hubCtx)
-	go wsHub.Start20HzTelemetryTicker(hubCtx, 101)
+
+	// 初始化雙光時空融合與遙測編排器
+	telemetryOrch := alarm.NewTelemetryOrchestrator(wsHub, 101)
+	go telemetryOrch.Start(hubCtx)
 
 	// ========================================
 	// Gin 引擎配置與路由初始化 / Gin Engine & Router Setup
 	// ========================================
-	router := setupRouter(wsHub)
+	router := setupRouter(wsHub, telemetryOrch)
 
 	// ========================================
 	// HTTP 伺服器啟動與平滑關機 / Server Startup & Graceful Shutdown
@@ -155,8 +160,21 @@ func zerologMiddleware() gin.HandlerFunc {
 	}
 }
 
+// AIDetectionRequest 接收 Python AI 服務推播請求
+type AIDetectionRequest struct {
+	CameraID   string                 `json:"camera_id"`
+	Timestamp  int64                  `json:"timestamp"`
+	Detections []service.YOLODetection `json:"detections"`
+}
+
+// ThermalTelemetryRequest 接收測溫數據請求
+type ThermalTelemetryRequest struct {
+	CameraID uint32               `json:"camera_id"`
+	Thermal  service.ThermalFrame `json:"thermal"`
+}
+
 // setupRouter 構建並配置 Gin 路由引擎
-func setupRouter(wsHub *ws.Hub) *gin.Engine {
+func setupRouter(wsHub *ws.Hub, orch *alarm.TelemetryOrchestrator) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
 
@@ -191,6 +209,36 @@ func setupRouter(wsHub *ws.Hub) *gin.Engine {
 				"timestamp":  time.Now().UTC().Format(time.RFC3339),
 			})
 		})
+
+		// 內部微服務 IPC 遙測接入端點
+		internal := v1Group.Group("/internal")
+		{
+			// 接收 Python AI 原生推論結果
+			internal.POST("/ai-telemetry", func(c *gin.Context) {
+				var req AIDetectionRequest
+				if err := c.ShouldBindJSON(&req); err != nil {
+					c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+					return
+				}
+				if orch != nil {
+					orch.IngestAIDetections(req.Detections)
+				}
+				c.JSON(http.StatusOK, gin.H{"status": "ACK", "received": len(req.Detections)})
+			})
+
+			// 接收相機熱成像測溫數據
+			internal.POST("/thermal-telemetry", func(c *gin.Context) {
+				var req ThermalTelemetryRequest
+				if err := c.ShouldBindJSON(&req); err != nil {
+					c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+					return
+				}
+				if orch != nil {
+					orch.IngestThermalTelemetry(req.Thermal)
+				}
+				c.JSON(http.StatusOK, gin.H{"status": "ACK", "max_temp": req.Thermal.MaxTemp})
+			})
+		}
 	}
 
 	return router
