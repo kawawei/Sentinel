@@ -139,10 +139,12 @@ export const ThermalOverlay: React.FC<ThermalOverlayProps> = ({
         return;
       }
 
-      const width = canvas.width;
-      const height = canvas.height;
+      const dpr = window.devicePixelRatio || 1;
+      const width = canvas.width / dpr;
+      const height = canvas.height / dpr;
 
-      // 清空畫布 (透明背景)
+      // 嚴格重置縮放坐標系並按 CSS 邏輯像素繪製
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
 
       const { maxTempPoint, detections } = stateRef.current;
@@ -353,13 +355,8 @@ export const ThermalOverlay: React.FC<ThermalOverlayProps> = ({
       const dpr = window.devicePixelRatio || 1;
 
       // 嚴格對齊實際物理像素，避免高分屏模糊
-      canvas.width = rect.width * dpr;
-      canvas.height = rect.height * dpr;
-
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.scale(dpr, dpr);
-      }
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
     };
 
     const observer = new ResizeObserver(() => {

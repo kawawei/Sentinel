@@ -99,22 +99,24 @@ func (c *Client) writePump() {
 				return
 			}
 
-			w, err := c.conn.NextWriter(websocket.TextMessage)
-			if err != nil {
-				return
-			}
-			if _, err := w.Write(message); err != nil {
-				return
+			// 即時遙測具有強時效性：若傳送佇列積壓，排空過期幀並僅發送最新一筆
+			latestMsg := message
+		drainLoop:
+			for {
+				select {
+				case next, more := <-c.send:
+					if !more {
+						_ = c.conn.WriteMessage(websocket.CloseMessage, []byte{})
+						return
+					}
+					latestMsg = next
+				default:
+					break drainLoop
+				}
 			}
 
-			// 合併佇列中累積之其他待發訊息
-			n := len(c.send)
-			for i := 0; i < n; i++ {
-				_, _ = w.Write([]byte{'\n'})
-				_, _ = w.Write(<-c.send)
-			}
-
-			if err := w.Close(); err != nil {
+			// 單一 TextMessage 乾淨發送單一 JSON，杜絕黏包
+			if err := c.conn.WriteMessage(websocket.TextMessage, latestMsg); err != nil {
 				return
 			}
 

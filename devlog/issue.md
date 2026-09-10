@@ -158,4 +158,28 @@ YYYY-MM-DD HH:MM — [問題標題]
 
 紀錄時間：12:15
 
+---
+
+### 2026-09-10 12:19 — WebSocket 黏包引發 SyntaxError 與 Retina 螢幕 Canvas 座標 4 倍偏移
+
+**問題描述 (Issue)**
+- 場景：雙光視訊串流正常播放後，畫面上未呈現最高溫追蹤十字游標，且 ROI 標籤歪斜至螢幕外右下角邊緣；前端 Console 拋出錯誤：
+  ```text
+  [Telemetry Socket] Failed to parse payload: SyntaxError: Unexpected non-whitespace character after JSON at position 154 (line 2 column 1)
+  ```
+
+**原因分析 (Root Cause)**
+1. **WebSocket 黏包**：Go 後端 `internal/delivery/ws/client.go` 的 `writePump` 在佇列累積時以 `\n` 連接多筆 JSON 封包發送，前端 `JSON.parse` 無法直接解析 NDJSON，於第 154 字元處報錯，阻斷座標解析與 LERP 更新。
+2. **Retina 高分屏 Canvas 坐標 4 倍放大偏移**：MacBook 螢幕 `devicePixelRatio = 2`；先前畫布初始化時執行了 `ctx.scale(2, 2)`，而在 `render` 循環中又拿物理寬高 `canvas.width`（`rect.width * 2`）計算目標點，導致相對座標被重複縮放 4 倍，所有最高溫瞄準線、文字與 ROI 框全被吹飛到可視畫面之外。
+
+**解決方案 (Solution)**
+1. 後端 `client.go` 重構為高頻實時遙測「最新幀優先 (Drop-tail / Latest-only)」單一幀分發，徹底根除黏包；前端 `use-alarm-socket.ts` 同步增設換行 NDJSON 容錯切分解析。
+2. 前端 `ThermalOverlay.tsx` 在每次繪製前執行 `ctx.setTransform(dpr, 0, 0, dpr, 0, 0)` 重設坐標系，並嚴格採用 CSS 邏輯像素寬高（`canvas.width / dpr`）計算目標點位置。
+
+**驗證結果 (Verification)**
+- 抓取 WebSocket 數據確認 `has newline: false`，每幀獨立完整發送。
+- 前端 `pnpm build` 通過；最高溫十字游標與 ROI 規則框端正呈現在畫面中心。
+
+紀錄時間：12:20
+
 
